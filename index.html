@@ -186,19 +186,24 @@ function askName(){$('nameRow').hidden=!!myName}
 try{ranks=JSON.parse(localStorage.getItem('pyon-rank'))||[];myName=localStorage.getItem('pyon-name')||''}catch(e){}
 function save(){try{localStorage.setItem('pyon-rank',JSON.stringify(ranks));localStorage.setItem('pyon-name',myName)}catch(e){}}
 let others=[],shared=null,mine=null,ref=null,uid=null,chain=Promise.resolve(),lastMe=null;
-async function connect(){
+async function connect(){                          // 共有ランキング（Firebase）。接続先は同じ場所の config.txt から読む
   try{
-    const[db,user]=await Promise.all([window.claude?.use?.('db'),window.claude?.use?.('user')]);
-    if(!db||!user)return;
-    uid=await user.id();if(!uid)return;
-    ref=db.doc('scores/'+uid);
-    db.collection('scores').onSnapshot(snap=>{
-      const all=snap.docs.map(d=>{const v=d.data()||{};return{id:d.id,n:String(v.n||'ななし').slice(0,10),m:Math.floor(Number(v.m))}})
-        .filter(e=>e.m>0&&e.m<1e6).sort((a,b)=>b.m-a.m);
+    const res=await fetch('config.txt',{cache:'no-cache'});if(!res.ok)return;
+    const txt=await res.text(),cfg={};
+    for(const k of['apiKey','authDomain','projectId','appId']){const m=txt.match(new RegExp(k+'["\']?\\s*:\\s*["\']([^"\']+)'));if(m)cfg[k]=m[1]}
+    if(!cfg.apiKey||!cfg.projectId)return;
+    const v='https://www.gstatic.com/firebasejs/10.12.2/firebase-';
+    const[A,U,F]=await Promise.all([import(v+'app.js'),import(v+'auth.js'),import(v+'firestore.js')]);
+    const app=A.initializeApp(cfg),db=F.getFirestore(app);
+    uid=(await U.signInAnonymously(U.getAuth(app))).user.uid;   // 登録不要。端末ごとに番号が付く
+    const me=F.doc(db,'scores',uid),clean=d=>{const v=d.data()||{};return{id:d.id,n:String(v.n||'ななし').slice(0,10),m:Math.floor(Number(v.m))}};
+    const own=await F.getDocFromServer(me);
+    mine=own.exists()?clean(own):{n:'',m:0};ref={set:d=>F.setDoc(me,d)};
+    if(mine.n&&mine.n!=='ななし'){myName=mine.n;save();askName()}   // 登録済みの名前を使う
+    push();
+    F.onSnapshot(F.query(F.collection(db,'scores'),F.orderBy('m','desc'),F.limit(100)),snap=>{
+      const all=snap.docs.map(clean).filter(e=>e.m>0&&e.m<1e6).sort((a,b)=>b.m-a.m);
       others=all.filter(e=>e.id!==uid);shared=all;
-      if(!snap.metadata?.fromCache){mine=all.find(e=>e.id===uid)||{n:'',m:0};
-        if(mine.n&&mine.n!=='ななし'){myName=mine.n;save();askName()}   // 登録済みの名前を使う
-        push()}
       $('shareNote').hidden=false;if(state!=='play')showRank(lastMe);
     },()=>{shared=null;others=[];$('shareNote').hidden=true});
   }catch(e){}
