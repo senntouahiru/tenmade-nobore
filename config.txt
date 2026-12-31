@@ -1,0 +1,7 @@
+ apiKey: "AIzaSyBz_ZsuU_pcYJxH9rznVP9TiSQdn4WPkWk",
+  authDomain: "pyonpyo2.firebaseapp.com",
+  projectId: "pyonpyo2",
+  storageBucket: "pyonpyo2.firebasestorage.app",
+  messagingSenderId: "4998224780",
+  appId: "1:4998224780:web:542c6f6f613cf58d70d4a9",
+  measurementId: "G-YLL05WCEXH"
