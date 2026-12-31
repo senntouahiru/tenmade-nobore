@@ -220,15 +220,15 @@ function resize(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;cv.wi
 addEventListener('resize',resize);
 const rnd=(a,b)=>a+Math.random()*(b-a);
 function addPlat(){
-  const h=-topY/10, lv=Math.min(h/1000,1), ex=h<1000?0:Math.min(.35+(h-1000)/2300,1);   // 難易度 0→1、月の先は ex
-  topY-=rnd(30+18*lv+6*ex,46+28*lv+8*ex);           // 最大82 < ジャンプ高99
+  const h=-topY/10, real=(base-topY)/10, lv=Math.min(h/1000,1), ex=h<1000?0:Math.min(.35+(h-1000)/2300,1);   // 難易度 0→1、月の先は ex
+  topY-=rnd(30+18*lv+6*ex,46+28*lv+8*ex)*(real<200?.82+.18*real/200:1);           // 200mまでは間隔を狭く。最大82 < ジャンプ高99
   const n=Math.random();
-  const type=h<15?'normal':n<.12+.25*lv+.08*ex?'break':n<.3+.45*lv+.15*ex?'move':'normal';
+  const type=h<15?'normal':n<.12+.25*lv+.08*ex?(real<120?'normal':'break'):n<.3+.45*lv+.15*ex?'move':'normal';
   plats.push({x:rnd(0,W-PW),y:topY,type,vx:type==='move'?(Math.random()<.5?-1:1)*rnd(50,75+85*lv+50*ex):0,gone:0,
     item:h>12&&type!=='break'&&Math.random()<.025?'rocket':null});
   // トゲは正規ルートとは別の「おじゃま足場」として、上下の足場から横にずらして置く
   const [a,b]=plats.filter(p=>p.type!=='spike').slice(-2);
-  if(h>25&&b&&Math.random()<.08+.22*lv+.08*ex){
+  if(real>200&&b&&Math.random()<.08+.22*lv+.08*ex){
     for(let i=0;i<10;i++){
       const x=rnd(0,W-PW);
       if([a,b].every(p=>Math.abs(p.x-x)>PW+16)){
