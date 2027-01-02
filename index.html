@@ -2,6 +2,12 @@
 <html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
 <title>月まで登れ ぴょんぴょんボール</title>
+<meta name="description" content="左右になぞって月をめざすジャンプゲーム。登録なしですぐ遊べて、記録はランキングに載ります。">
+<meta property="og:type" content="website"><meta property="og:url" content="https://senntouahiru.github.io/tenmade-nobore/">
+<meta property="og:title" content="月まで登れ ぴょんぴょんボール">
+<meta property="og:description" content="登録なしですぐ遊べる！みんなで高さを競おう">
+<meta property="og:image" content="https://senntouahiru.github.io/tenmade-nobore/share.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="claude:search" content="富士山から立ちのぼる「不死の煙」をテーマに、跳ねるボールを左右に動かし、浮かぶ足場を渡って上へ登るブラウザゲーム。壊れる足場や動く足場があり、登った高さをランキングに記録し、他の人の最高到達点が看板で見える。ドゥードルジャンプに似た縦スクロールの遊び。">
 <style>
 :root{--ink:#eef2ff;--panel:#1c2452}
@@ -14,12 +20,16 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 h1{font-size:22px;margin:0 0 8px}p{margin:6px 0;font-size:14px;line-height:1.6}
 ol{padding:0;list-style:none;margin:10px 0}
 li{display:flex;justify-content:space-between;padding:4px 8px;font-size:14px;border-bottom:1px solid #ffffff1c}
+li.msg{justify-content:center;border:0;opacity:.8}
+.dots::after{content:'…';display:inline-block;width:1.2em;overflow:hidden;white-space:nowrap;animation:dots 1.2s steps(4,jump-none) infinite}
+@keyframes dots{from{width:0}to{width:1.2em}}
 li.me{background:#ffd16633;font-weight:700}
 button{font:inherit;font-weight:800;border:0;border-radius:99px;padding:12px 32px;background:#ffd166;color:#1a1a2e;margin-top:8px}
 input{font:inherit;font-size:16px;width:70%;text-align:center;border-radius:8px;border:0;padding:6px}
 .k{display:inline-block;width:28px;height:8px;border-radius:4px;margin-right:6px}
 #use{position:absolute;right:16px;bottom:calc(20px + env(safe-area-inset-bottom));min-width:110px;touch-action:none;box-shadow:0 4px 14px #0008}
 #use[hidden]{display:none}
+#nameNote:empty{display:none}
 #snd{position:absolute;top:8px;right:10px;margin:0;padding:6px 12px;font-size:18px;background:#ffffff22;color:#fff;z-index:2}
 #hud::first-line{font-size:26px}
 #hud{font-size:14px!important}
@@ -34,7 +44,7 @@ input{font:inherit;font-size:16px;width:70%;text-align:center;border-radius:8px;
 <div id="info">
 <p>左右になぞって、月（1000m）をめざせ！<br><span class="k" style="background:#ff4d6d"></span>赤い竹槍はアウト　枯れ竹は折れる<br>飛んでいる🦅に触れると上昇　🚀はボタンで発射</p>
 </div>
-<div id="nameRow" hidden><input id="name" maxlength="10" placeholder="名前を入力"><p id="nameNote">名前は最初の1回だけ決められます</p></div>
+<div id="nameRow" hidden><input id="name" maxlength="10" placeholder="名前を入力"><p id="nameNote"></p></div>
 <p id="shareNote" hidden>名前と最高記録は、このゲームを開ける人に表示されます</p>
 <ol id="rank"></ol>
 <button id="go">スタート</button>
@@ -186,13 +196,16 @@ let ranks=[],myName='';
 function askName(){$('nameRow').hidden=!!myName}
 try{ranks=JSON.parse(localStorage.getItem('pyon-rank'))||[];myName=localStorage.getItem('pyon-name')||''}catch(e){}
 function save(){try{localStorage.setItem('pyon-rank',JSON.stringify(ranks));localStorage.setItem('pyon-name',myName)}catch(e){}}
-let others=[],shared=null,mine=null,ref=null,uid=null,chain=Promise.resolve(),lastMe=null;
+let wait4='',others=[],shared=null,mine=null,ref=null,uid=null,chain=Promise.resolve(),lastMe=null;
+function rankMsg(t){wait4=t;if(state!=='play')showRank(lastMe)}
 async function connect(){                          // 共有ランキング（Firebase）。接続先は同じ場所の config.txt から読む
+  rankMsg('読み込み中');
+  const late=setTimeout(()=>rankMsg('ランキングを読み込めませんでした'),20000);   // つながれば後からでも表示する
   try{
-    const res=await fetch('config.txt',{cache:'no-cache'});if(!res.ok)return;
+    const res=await fetch('config.txt',{cache:'no-cache'});if(!res.ok){clearTimeout(late);rankMsg('');return}
     const txt=await res.text(),cfg={};
     for(const k of['apiKey','authDomain','projectId','appId']){const m=txt.match(new RegExp(k+'["\']?\\s*:\\s*["\']([^"\']+)'));if(m)cfg[k]=m[1]}
-    if(!cfg.apiKey||!cfg.projectId)return;
+    if(!cfg.apiKey||!cfg.projectId){clearTimeout(late);rankMsg('');return}
     const v='https://www.gstatic.com/firebasejs/10.12.2/firebase-';
     const[A,U,F]=await Promise.all([import(v+'app.js'),import(v+'auth.js'),import(v+'firestore.js')]);
     const app=A.initializeApp(cfg),db=F.getFirestore(app);
@@ -204,10 +217,10 @@ async function connect(){                          // 共有ランキング（Fi
     push();
     F.onSnapshot(F.query(F.collection(db,'scores'),F.orderBy('m','desc'),F.limit(100)),snap=>{
       const all=snap.docs.map(clean).filter(e=>e.m>0&&e.m<1e6).sort((a,b)=>b.m-a.m);
-      others=all.filter(e=>e.id!==uid);shared=all;
+      clearTimeout(late);wait4='';others=all.filter(e=>e.id!==uid);shared=all;
       $('shareNote').hidden=false;if(state!=='play')showRank(lastMe);
-    },()=>{shared=null;others=[];$('shareNote').hidden=true});
-  }catch(e){}
+    },()=>{clearTimeout(late);shared=null;others=[];$('shareNote').hidden=true;rankMsg('ランキングを読み込めませんでした')});
+  }catch(e){clearTimeout(late);rankMsg('ランキングを読み込めませんでした')}
 }
 function push(){                                   // 自分の最高記録を1件だけ保存
   chain=chain.then(async()=>{
@@ -268,6 +281,7 @@ function finish(kind,why){
 }
 function showRank(me){
   lastMe=me;const ol=$('rank');ol.textContent='';
+  if(wait4&&!shared){const li=document.createElement('li');li.className=wait4==='読み込み中'?'msg dots':'msg';li.textContent=wait4;ol.append(li);return}
   (shared?shared.slice(0,10):ranks.filter(r=>r.n)).forEach((r,i)=>{const li=document.createElement('li');if(shared?r.id===uid:r===me)li.className='me';
     for(const t of[(i+1)+'位　'+r.n,r.m+' m']){const s=document.createElement('span');s.textContent=t;li.append(s)}
     ol.append(li)});
