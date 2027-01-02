@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
-<title>天まで登れ 不死の煙</title>
+<title>月まで登れ ぴょんぴょんボール</title>
 <meta name="claude:search" content="富士山から立ちのぼる「不死の煙」をテーマに、跳ねるボールを左右に動かし、浮かぶ足場を渡って上へ登るブラウザゲーム。壊れる足場や動く足場があり、登った高さをランキングに記録し、他の人の最高到達点が看板で見える。ドゥードルジャンプに似た縦スクロールの遊び。">
 <style>
 :root{--ink:#eef2ff;--panel:#1c2452}
@@ -30,7 +30,7 @@ input{font:inherit;font-size:16px;width:70%;text-align:center;border-radius:8px;
 <button id="use" hidden></button>
 <button id="snd" aria-label="音の切り替え">🔊</button>
 <div id="menu"><div id="box">
-<h1 id="title">天まで登れ<br>不死の煙</h1>
+<h1 id="title">月まで登れ<br>ぴょんぴょんボール</h1>
 <div id="info">
 <p>左右になぞって、月（1000m）をめざせ！<br><span class="k" style="background:#ff4d6d"></span>赤い竹槍はアウト　枯れ竹は折れる<br>飛んでいる🦅に触れると上昇　🚀はボタンで発射</p>
 </div>
@@ -43,7 +43,7 @@ input{font:inherit;font-size:16px;width:70%;text-align:center;border-radius:8px;
 <script>
 const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d');
 const W=360,GRAV=2200,FALL=1150,JUMP=660,R=21,PW=64;
-let H=640,S=1,state='menu',ball,plats,cam,best,topY,keys={},lastX=null,rockets=0,fly=null,bye=null,lift=.45,base=600,goal=false,fx=[],flyers=[],wait=3,mute=false,ac=null;
+let H=640,S=1,state='menu',ball,plats,cam,best,topY,keys={},lastX=null,rockets=0,fly=null,bye=null,lift=.45,base=600,goal=false,fx=[],flyers=[],wait=3,mute=false,ac=null,stage=0,seen=0,near=new Set(),toast=null,say=[];
 const ITEM={bird:{dist:1000,speed:420},rocket:{dist:1500,speed:900}};
 try{mute=localStorage.getItem('pyon-mute')==='1'}catch(e){}
 // 効果音（WebAudioで合成）
@@ -76,6 +76,7 @@ const SFX={
   flap:()=>noise(.22,600,180,.45),
   rocket:()=>{noise(.4,120,200,.5);noise(1.3,200,2600,.7,.3);tone(55,420,1.4,'sawtooth',.09)},
   clear:()=>[523,659,784,1047,784,1047].forEach((f,i)=>tone(f,f,.3,'triangle',.18,i*.14)),
+  pass:()=>{[784,988,1319].forEach((f,i)=>tone(f,f,.22,'triangle',.14,i*.09));[.1,.35,.6].forEach(t=>noise(.35,900,200,.22,t))},
   over:()=>[523,415,330,220].forEach((f,i)=>tone(f,f*.97,.22,'triangle',.18,i*.18))
 };
 // BGM：利用者の楽譜（弱起〜12小節目）をループ。音はMIDI番号、長さは拍
@@ -239,7 +240,7 @@ function addPlat(){
   }
 }
 function reset(){
-  cam=0;best=0;topY=H-40;rockets=0;fly=null;bye=null;lift=.45;base=H-40;goal=false;fx=[];flyers=[];wait=rnd(8,12);
+  cam=0;best=0;topY=H-40;rockets=0;fly=null;bye=null;lift=.45;base=H-40;goal=false;fx=[];flyers=[];wait=rnd(8,12);stage=0;seen=0;near=new Set();toast=null;
   plats=[{x:W/2-PW/2,y:H-40,type:'normal',vx:0,gone:0}];
   ball={x:W/2,y:H-40-R,vy:-JUMP*1.25};               // 下から打ち上げ
   while(topY>-H)addPlat();
@@ -255,11 +256,11 @@ function start(){
 }
 function over(why){SFX.over();finish('over',why)}
 function finish(kind,why){
-  cheer=0;
+  cheer=0;toast=null;
   state=kind;showUse();
   const prev=Math.max(0,...ranks.map(r=>r.m)),e={n:myName,m:Math.max(prev,best)};   // 記録は1人1件、高い方に自動更新
   ranks=[e];save();push();
-  $('title').textContent='煙は '+best+' m まで届いた';
+  $('title').textContent=myName+'は '+best+'\u00a0m まで届いた';
   $('info').textContent=why||'';
   if(best>prev)$('info').textContent+=($('info').textContent?'\n':'')+'✨ 自己ベスト更新！';
   $('info').hidden=!$('info').textContent;$('info').style.whiteSpace='pre-line';
@@ -284,7 +285,7 @@ function update(dt){
   ball.x+=((keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0))*340*dt;
   ball.x=((ball.x%W)+W)%W;                            // 端はつながる
   const prev=ball.y;
-  for(const q of fx){q.t+=dt;q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy+=q.g*dt;q.a+=q.va*dt}
+  for(const q of fx){q.t+=dt;if(q.t<0)continue;q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy+=q.g*dt;q.a+=q.va*dt}
   fx=fx.filter(q=>q.t<q.life);
   for(const p of plats)if(p.hit){p.hit+=dt;if(p.hit>.45)p.hit=0}
   if((wait-=dt)<=0&&!fly){                                  // 数秒ごとに鷲が横切る
@@ -331,6 +332,8 @@ function update(dt){
   cam=Math.min(cam,ball.y-H*lift);
   if(fly)best=Math.max(best,Math.floor((base-R-ball.y)/10));   // 飛行中は今の高さ
   if(!goal&&ball.y+R<=base-GOAL*10)arrive();
+  while(stage<STAGES.length&&ball.y+R<=base-STAGES[stage].m*10)reach(STAGES[stage++]);
+  rivals();
   while(topY>cam-100)addPlat();
   plats=plats.filter(p=>p.y<cam+H+20&&p.gone<1);
   if(ball.y-R>cam+H)over();
@@ -353,6 +356,7 @@ function scenery(alt){
   y=sy(950);if(y>-60&&y<H+60){g.fillStyle='#e0a96d';g.beginPath();g.arc(80,y,28,0,7);g.fill();
     g.strokeStyle='#f3d9a4';g.lineWidth=5;g.beginPath();g.ellipse(80,y,52,12,-.3,-.25,3.4);g.stroke()}
   moon(alt);
+  beyond(alt);
   // 雲
   const cl=Math.min(1,Math.max(0,(320-alt)/120));
   if(cl){g.fillStyle='#fff';g.globalAlpha=.75*cl;
@@ -385,15 +389,76 @@ function moon(alt){                                        // 背景の月。600
   g.fillStyle='#d3ca9b';for(const[dx,dy,cr]of[[-.45,-.3,.2],[.3,.15,.27],[-.15,.55,.13],[.5,-.45,.12],[-.62,.22,.09]]){
     g.beginPath();g.arc(x+dx*rad,y+dy*rad,cr*rad,0,7);g.fill()}
 }
-function goalLine(){
-  const y=base-GOAL*10-cam;if(y<-20||y>H+20)return;
+function goalLine(){line('🌕 月 ',GOAL);for(const e of STAGES)line(e.icon+' '+e.n+' ',e.m)}
+function line(label,m){
+  const y=base-m*10-cam;if(y<-20||y>H+20)return;
   g.strokeStyle='#fff6c0';g.lineWidth=3;g.setLineDash([10,8]);g.beginPath();g.moveTo(0,y);g.lineTo(W,y);g.stroke();g.setLineDash([]);
   g.textAlign='center';g.textBaseline='middle';g.font='bold 18px system-ui';g.lineWidth=5;g.strokeStyle='#14193a';g.fillStyle='#fff6c0';
-  g.strokeText('🌕 月 '+GOAL+' m',W/2,y-16);g.fillText('🌕 月 '+GOAL+' m',W/2,y-16);
+  g.strokeText(label+m+' m',W/2,y-16);g.fillText(label+m+' m',W/2,y-16);
 }
 let cheer=0;                                       // 到着メッセージの表示時刻
 function arrive(){
   best=Math.max(best,GOAL);goal=true;cheer=performance.now();SFX.clear();
+  say=[['🌕 月に到着！',30,'#fff6c0'],['不死の煙は天に届いた',16,'#fff'],['⚠ ここから難易度アップ！',20,'#ff8fa3']];
+}
+// 月の先の目的地
+const STAGES=[{m:1500,icon:'🌌',n:'天の川',t:'星の川をわたった'},{m:2000,icon:'🏯',n:'月の都',t:'かぐや姫のふるさとに着いた'},{m:3000,icon:'✨',n:'不死の薬',t:'煙のはじまりにたどり着いた'}];
+function reach(e){
+  best=Math.max(best,e.m);cheer=performance.now();SFX.clear();fireworks(5);
+  say=[[e.icon+' '+e.n+(e.m===3000?'を発見！':'に到着！'),28,'#fff6c0'],[e.t,16,'#fff']];
+}
+// 友だちの記録に近づいた時と、抜いた時
+function rivals(){
+  let hit=null,close=null;
+  for(const e of others){
+    if(e.m<best&&e.m>=seen&&(!hit||e.m>hit.m))hit=e;
+    if(e.m>best&&e.m-best<=30&&!near.has(e.id)&&(!close||e.m<close.m))close=e;
+  }
+  seen=Math.max(seen,best);
+  if(hit){near.add(hit.id);toast={t:performance.now(),s:'🎆 '+hit.n+' を抜いた！',c:'#ffe27a'};SFX.pass();fireworks(3)}
+  else if(close&&best>0&&!fly){near.add(close.id);toast={t:performance.now(),s:'🔥 '+close.n+' まで あと '+(close.m-best)+' m！',c:'#ffb38a'}}
+}
+function fireworks(n){                                     // 画面に固定して打ち上げる
+  const cols=['#ffd166','#ff8fb3','#8fe3ff','#b8ee8f','#d9b3ff'];
+  for(let k=0;k<n;k++){const x=rnd(50,W-50),y=rnd(H*.12,H*.5),col=cols[k%5],r0=rnd(0,6);
+    for(let i=0;i<22;i++){const a=r0+i*Math.PI/11,v=i%2?150:95;
+      fx.push({kind:'fire',scr:1,col,x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,g:70,a:0,va:0,t:-k*.25,life:1.1})}}
+}
+function beyond(alt){
+  const mw=Math.max(0,1-Math.abs(alt-1500)/380);            // 天の川
+  if(mw){g.save();g.translate(W/2,H/2+(alt-1500)*.25);g.rotate(-.62);g.globalAlpha=mw;
+    const gr=g.createLinearGradient(0,-95,0,95);gr.addColorStop(0,'#8fa8ff00');gr.addColorStop(.35,'#8f9cff3a');gr.addColorStop(.5,'#ffe3f566');gr.addColorStop(.65,'#8fd0ff3a');gr.addColorStop(1,'#8fa8ff00');
+    g.fillStyle=gr;g.fillRect(-H,-95,H*2,190);
+    for(let i=0;i<150;i++){const q=k=>{const z=Math.sin(i*k+k)*43758.5;return z-Math.floor(z)},u=q(12.9898),v=q(78.233)+q(37.719)-1;g.fillStyle=['#fff','#ffe6b0','#bfe0ff'][i%3];
+      g.beginPath();g.arc((u-.5)*H*1.5,v*80,i%9?1:2,0,7);g.fill()}
+    g.restore()}
+  let y=H*.5+(alt-2000)*1.5;                                // 月の都
+  if(y>-60&&y<H+190)palace(W/2,y);
+  y=H*.42+(alt-3000)*1.5;                                   // 不死の薬
+  if(y>-130&&y<H+130)elixir(W/2,y);
+}
+function palace(x,y){
+  g.save();g.translate(x,y);
+  const glow=g.createRadialGradient(0,-60,10,0,-60,170);glow.addColorStop(0,'#ffe9a866');glow.addColorStop(1,'#ffe9a800');g.fillStyle=glow;g.fillRect(-175,-235,350,350);
+  for(const[dx,sc]of[[-92,.62],[92,.62],[0,1]]){g.save();g.translate(dx,0);g.scale(sc,sc);
+    for(let i=0;i<3;i++){const w=54-i*12,b=-i*46;
+      g.fillStyle='#6d3350';g.fillRect(-w+12,b-30,w*2-24,30);
+      g.fillStyle='#ffdf8a';for(let k=-1;k<2;k++)g.fillRect(k*(w-16)*.6-4,b-22,8,13);
+      g.fillStyle='#c9a24e';g.beginPath();g.moveTo(-w-10,b-28);g.quadraticCurveTo(-w*.5,b-33,-w*.42,b-48);g.lineTo(w*.42,b-48);g.quadraticCurveTo(w*.5,b-33,w+10,b-28);g.closePath();g.fill()}
+    g.fillStyle='#ffe9a8';g.fillRect(-1.5,-162,3,24);g.restore()}
+  g.fillStyle='#cfc6ee';for(const[dx,dy,w]of[[-95,10,62],[95,12,62],[0,8,84],[-45,20,58],[50,22,58]]){g.beginPath();g.ellipse(dx,dy,w,15,0,0,7);g.fill()}
+  g.restore();
+}
+function elixir(x,y){
+  const t=performance.now()/1000;g.save();g.translate(x,y);
+  const glow=g.createRadialGradient(0,0,8,0,0,125);glow.addColorStop(0,'#fff3b0aa');glow.addColorStop(1,'#fff3b000');g.fillStyle=glow;g.fillRect(-125,-125,250,250);
+  g.strokeStyle='#fff3b026';g.lineWidth=3;for(let i=0;i<12;i++){const a=i*Math.PI/6+t*.25;g.beginPath();g.moveTo(Math.cos(a)*68,Math.sin(a)*68);g.lineTo(Math.cos(a)*108,Math.sin(a)*108);g.stroke()}
+  g.fillStyle='#fff';for(let i=0;i<6;i++){const k=(t*.2+i/6)%1;g.globalAlpha=.4*(1-k);g.beginPath();g.arc(Math.sin(k*8+i)*12,-48-k*75,5+k*13,0,7);g.fill()}
+  g.globalAlpha=1;g.fillStyle='#4f8f86';g.strokeStyle='#d9b45a';g.lineWidth=3;
+  g.beginPath();g.moveTo(-13,-38);g.bezierCurveTo(-13,-22,-42,-20,-38,10);g.bezierCurveTo(-35,34,-20,42,0,42);g.bezierCurveTo(20,42,35,34,38,10);g.bezierCurveTo(42,-20,13,-22,13,-38);g.closePath();g.fill();g.stroke();
+  g.fillStyle='#d9b45a';g.fillRect(-18,-46,36,9);
+  g.fillStyle='#fff6d8';g.fillRect(-15,-10,30,34);g.fillStyle='#8a2f3f';g.textAlign='center';g.textBaseline='middle';g.font='bold 15px serif';g.fillText('不',0,-1);g.fillText('死',0,15);
+  g.restore();
 }
 function signs(){
   const list=others.slice(0,30).map(e=>({...e}));
@@ -443,11 +508,12 @@ function flowers(p,y){
 }
 function effects(){
   for(const q of fx){
-    const k=1-q.t/q.life,y=q.y-cam;g.save();g.translate(q.x,y);g.globalAlpha=Math.max(0,k);
+    if(q.t<0)continue;const k=1-q.t/q.life,y=q.scr?q.y:q.y-cam;g.save();g.translate(q.x,y);g.globalAlpha=Math.max(0,k);
     if(q.kind==='ring'){g.strokeStyle='#ffe680';g.lineWidth=4*k;g.beginPath();g.ellipse(0,0,20+q.t*110,8+q.t*45,0,0,7);g.stroke()}
     else{g.rotate(q.a);
       if(q.kind==='leaf'){g.fillStyle='#8fdc6a';g.beginPath();g.moveTo(-9,0);g.quadraticCurveTo(0,-4,10,0);g.quadraticCurveTo(0,4,-9,0);g.fill()}
       else if(q.kind==='petal'){g.fillStyle=q.col;g.beginPath();g.ellipse(0,0,5,3,0,0,7);g.fill()}
+      else if(q.kind==='fire'){g.fillStyle=q.col;g.beginPath();g.arc(0,0,1.5+2.5*k,0,7);g.fill()}
       else if(q.kind==='chip'){g.fillStyle='#d9a85c';g.fillRect(-6,-1.5,12,3)}
       else{g.fillStyle='#fff3a0';g.beginPath();for(let i=0;i<8;i++){const d=i%2?1.5:5;g.lineTo(Math.cos(i*Math.PI/4)*d,Math.sin(i*Math.PI/4)*d)}g.fill()}}
     g.restore();
@@ -461,12 +527,12 @@ function bamboo(x,y,w,type){                               // 横向きの青竹
   g.fillStyle=dark;for(const k of w>40?[.33,.67]:[.5]){g.fillRect(x+w*k-1.5,y-1,3,13)}
   g.fillStyle=light;g.beginPath();g.ellipse(x+3,y+5.5,2,4,0,0,7);g.fill();   // 切り口
 }
-// 月を超えたあと：すぐ上にいる人の記録までの距離
+// すぐ上にいる人の記録までの距離
 function nextRival(){
   let next=null;
   for(const e of others)if(e.m>best&&(!next||e.m<next.m))next=e;
-  if(next)return '🏁 '+next.n+' の記録まで あと '+(next.m-best)+' m';
-  return others.length?'👑 いまトップ！':'ほかの人の記録はまだありません';
+  if(next)return '\n🏁 '+next.n+' まで あと '+(next.m-best)+' m';
+  return others.length?'\n👑 いまトップ！':'';
 }
 function draw(){
   g.setTransform(S,0,0,S,0,0);
@@ -522,10 +588,15 @@ function draw(){
   g.restore();
   if(cheer&&performance.now()-cheer<4500){                 // 遊びを止めずに知らせる
     g.textAlign='center';g.textBaseline='middle';g.lineWidth=5;g.strokeStyle='#14193a';
-    for(const[t,y,f,c]of[['🌕 月に到着！',H*.22,30,'#fff6c0'],['不死の煙は天に届いた',H*.22+34,16,'#fff'],['⚠ ここから難易度アップ！',H*.22+68,20,'#ff8fa3']]){
-      g.font='bold '+f+'px system-ui';g.strokeText(t,W/2,y);g.fillStyle=c;g.fillText(t,W/2,y)}
+    let y=H*.22;for(const[t,f,c]of say){
+      g.font='bold '+f+'px system-ui';g.strokeText(t,W/2,y,W-16);g.fillStyle=c;g.fillText(t,W/2,y,W-16);y+=34}
   }
-  $('hud').textContent=best+' m　'+(best<100?'富士山':best<250?'雲の上':best<500?'成層圏':best<1000?'宇宙':'天')+(goal?'\n'+nextRival():'\n月まであと '+(GOAL-best)+' m');
+  if(toast&&performance.now()-toast.t<2200){               // 友だちの記録のお知らせ
+    g.textAlign='center';g.textBaseline='middle';g.lineWidth=5;g.strokeStyle='#14193a';g.font='bold 22px system-ui';
+    g.strokeText(toast.s,W/2,H*.38,W-16);g.fillStyle=toast.c;g.fillText(toast.s,W/2,H*.38,W-16);
+  }
+  const to=goal?STAGES[stage]:{n:'月',m:GOAL};
+  $('hud').textContent=best+' m　'+(best<100?'富士山':best<250?'雲の上':best<500?'成層圏':best<1000?'宇宙':best<1500?'天':best<2000?'天の川':best<3000?'月の都':'不死の天')+(to?'\n'+to.n+'まであと '+(to.m-best)+' m':'')+nextRival();
 }
 let last=0;
 function loop(t){
@@ -535,11 +606,11 @@ function loop(t){
 }
 function boot(d){
   resize();reset();showRank();askName();
-  if(d&&d.play){({ball,plats,cam,best,topY,rockets,fly,base,goal,flyers}=d.play);H=d.play.H;state='play';$('menu').style.display='none';resize();showUse()}
+  if(d&&d.play){({ball,plats,cam,best,topY,rockets,fly,base,goal,flyers}=d.play);H=d.play.H;stage=d.play.stage||0;seen=best;state='play';$('menu').style.display='none';resize();showUse()}
   requestAnimationFrame(loop);
   connect();
 }
 const hot=window.claude?.hot;
-hot?.snapshot?.(()=>state==='play'?{play:{ball,plats,cam,best,topY,H,rockets,fly,base,goal,flyers}}:{});
+hot?.snapshot?.(()=>state==='play'?{play:{ball,plats,cam,best,topY,H,rockets,fly,base,goal,flyers,stage}}:{});
 hot?.ready?hot.ready(boot):boot(hot?.data??{});
 </script></body></html>
