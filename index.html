@@ -43,7 +43,7 @@ input{font:inherit;font-size:16px;width:70%;text-align:center;border-radius:8px;
 <script>
 const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d');
 const W=360,GRAV=2200,FALL=1150,JUMP=660,R=21,PW=64;
-let H=640,S=1,state='menu',ball,plats,cam,best,topY,keys={},lastX=null,rockets=0,fly=null,bye=null,lift=.45,base=600,goal=false,fx=[],flyers=[],wait=3,mute=false,ac=null,stage=0,seen=0,near=new Set(),toast=null,say=[];
+let H=640,S=1,state='menu',ball,plats,cam,best,topY,keys={},lastX=null,rockets=0,fly=null,bye=null,lift=.45,base=600,goal=false,fx=[],flyers=[],wait=3,mute=false,ac=null,stage=0,seen=0,near=new Set(),toast=null,say=[],crown=0;
 const ITEM={bird:{dist:1000,speed:420},rocket:{dist:1500,speed:900}};
 try{mute=localStorage.getItem('pyon-mute')==='1'}catch(e){}
 // 効果音（WebAudioで合成）
@@ -240,7 +240,7 @@ function addPlat(){
   }
 }
 function reset(){
-  cam=0;best=0;topY=H-40;rockets=0;fly=null;bye=null;lift=.45;base=H-40;goal=false;fx=[];flyers=[];wait=rnd(8,12);stage=0;seen=0;near=new Set();toast=null;
+  cam=0;best=0;topY=H-40;rockets=0;fly=null;bye=null;lift=.45;base=H-40;goal=false;fx=[];flyers=[];wait=rnd(8,12);stage=0;seen=0;near=new Set();toast=null;crown=0;
   plats=[{x:W/2-PW/2,y:H-40,type:'normal',vx:0,gone:0}];
   ball={x:W/2,y:H-40-R,vy:-JUMP*1.25};               // 下から打ち上げ
   while(topY>-H)addPlat();
@@ -399,7 +399,7 @@ function line(label,m){
 let cheer=0;                                       // 到着メッセージの表示時刻
 function arrive(){
   best=Math.max(best,GOAL);goal=true;cheer=performance.now();SFX.clear();
-  say=[['🌕 月に到着！',30,'#fff6c0'],['不死の煙は天に届いた',16,'#fff'],['⚠ ここから難易度アップ！',20,'#ff8fa3']];
+  say=[['🌕 月に到着！',30,'#fff6c0'],['ボールは月まで届いた',16,'#fff'],['⚠ ここから難易度アップ！',20,'#ff8fa3']];
 }
 // 月の先の目的地
 const STAGES=[{m:1500,icon:'🌌',n:'天の川',t:'星の川をわたった'},{m:2000,icon:'🏯',n:'月の都',t:'かぐや姫のふるさとに着いた'},{m:3000,icon:'✨',n:'不死の薬',t:'煙のはじまりにたどり着いた'}];
@@ -412,10 +412,15 @@ function rivals(){
   let hit=null,close=null;
   for(const e of others){
     if(e.m<best&&e.m>=seen&&(!hit||e.m>hit.m))hit=e;
-    if(e.m>best&&e.m-best<=30&&!near.has(e.id)&&(!close||e.m<close.m))close=e;
+    if(e.m>GOAL&&e.m>best&&e.m-best<=30&&!near.has(e.id)&&(!close||e.m<close.m))close=e;
   }
   seen=Math.max(seen,best);
-  if(hit){near.add(hit.id);toast={t:performance.now(),s:'🎆 '+hit.n+' を抜いた！',c:'#ffe27a'};SFX.pass();fireworks(3)}
+  const top=others.length&&best>Math.max(...others.map(e=>e.m));
+  if(top&&!crown){crown=performance.now();toast={t:crown,s:mine?.m>Math.max(...others.map(e=>e.m))?'👑 1位をキープ中！':'👑 1位を抜いた！',c:'#ffe27a'};SFX.clear();fireworks(5)}   // 王冠をかぶる
+  else if(!top)crown=0;
+  if(hit&&top)near.add(hit.id);
+  else if(hit&&best<=GOAL)near.add(hit.id);                // 月を越えるまでは、抜いても知らせない
+  else if(hit){near.add(hit.id);toast={t:performance.now(),s:'🎆 '+hit.n+' を抜いた！',c:'#ffe27a'};SFX.pass();fireworks(3)}
   else if(close&&best>0&&!fly){near.add(close.id);toast={t:performance.now(),s:'🔥 '+close.n+' まで あと '+(close.m-best)+' m！',c:'#ffb38a'}}
 }
 function fireworks(n){                                     // 画面に固定して打ち上げる
@@ -436,6 +441,14 @@ function beyond(alt){
   if(y>-60&&y<H+190)palace(W/2,y);
   y=H*.42+(alt-3000)*1.5;                                   // 不死の薬
   if(y>-130&&y<H+130)elixir(W/2,y);
+}
+function crownAt(x,y){                                     // ボールの王冠。かぶる瞬間に上から落ちてくる
+  const k=Math.min(1,(performance.now()-crown)/350);
+  g.save();g.translate(x,y-(1-k)*50);g.rotate(Math.sin(performance.now()/300)*.05);g.globalAlpha=k;
+  g.fillStyle='#ffc62e';g.strokeStyle='#7a4a00';g.lineWidth=2;g.lineJoin='round';
+  g.beginPath();g.moveTo(-15,0);g.lineTo(-18,-17);g.lineTo(-8,-9);g.lineTo(0,-22);g.lineTo(8,-9);g.lineTo(18,-17);g.lineTo(15,0);g.quadraticCurveTo(0,5,-15,0);g.fill();g.stroke();
+  for(const[a,b,c]of[[-18,-18,'#fff3b0'],[0,-23,'#fff3b0'],[18,-18,'#fff3b0'],[-7,-3,'#e8476a'],[0,-2,'#3d9be0'],[7,-3,'#e8476a']]){g.fillStyle=c;g.beginPath();g.arc(a,b,2.4,0,7);g.fill()}
+  g.restore();
 }
 function palace(x,y){
   g.save();g.translate(x,y);
@@ -578,6 +591,7 @@ function draw(){
     g.fillStyle='#ffd166';g.beginPath();g.arc(ball.x+dx,ball.y-cam,R,0,7);g.fill();
     g.fillStyle='#fff';g.beginPath();g.arc(ball.x+dx-R*.33,ball.y-cam-R*.33,R*.3,0,7);g.fill();
   }
+  if(crown)for(const dx of[-W,0,W])crownAt(ball.x+dx,ball.y-cam-R+4);
   if(fly?.type==='bird'){                                  // かぎ爪でボールをつかんで運ぶ
     const x=ball.x,y=ball.y-cam,by=y-44-Math.sin(fly.phase)*3;
     g.strokeStyle='#f5b91f';g.lineWidth=3;g.beginPath();
